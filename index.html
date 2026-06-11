@@ -1,0 +1,675 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>RGB LED Controller</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Exo+2:wght@300;500;700;900&display=swap" rel="stylesheet"/>
+<style>
+  :root {
+    --bg: #07090d;
+    --panel: #0e1319;
+    --border: #1c2530;
+    --text: #b0cce0;
+    --muted: #4a6a80;
+    --dim: #1e2e3e;
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Exo 2', sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 32px 16px 60px;
+  }
+
+  /* grid bg */
+  body::before {
+    content:'';
+    position:fixed;inset:0;
+    background-image:
+      linear-gradient(rgba(0,200,255,.025) 1px,transparent 1px),
+      linear-gradient(90deg,rgba(0,200,255,.025) 1px,transparent 1px);
+    background-size:36px 36px;
+    pointer-events:none;z-index:0;
+  }
+
+  .wrap { position:relative;z-index:1;width:100%;max-width:520px; }
+
+  /* ─── HEADER ─── */
+  header { text-align:center; margin-bottom:36px; }
+  .ble-status {
+    display:inline-flex;align-items:center;gap:7px;
+    font-family:'Share Tech Mono',monospace;
+    font-size:11px;letter-spacing:2px;
+    color:var(--muted);text-transform:uppercase;
+    margin-bottom:12px;
+  }
+  .ble-dot {
+    width:7px;height:7px;border-radius:50%;
+    background:#ff3c5a;
+    box-shadow:0 0 6px #ff3c5a;
+    transition:background .3s,box-shadow .3s;
+  }
+  .ble-dot.on { background:#00ffaa;box-shadow:0 0 8px #00ffaa; }
+  h1 {
+    font-family:'Exo 2',sans-serif;
+    font-weight:900;font-size:28px;letter-spacing:1px;
+    background:linear-gradient(135deg,#fff 40%,#00d4ff);
+    -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+    background-clip:text;
+  }
+  .sub { font-size:12px;color:var(--muted);margin-top:4px;font-family:'Share Tech Mono',monospace; }
+
+  /* ─── LED PREVIEW ─── */
+  .led-preview {
+    width:120px;height:120px;border-radius:50%;
+    margin:0 auto 32px;
+    background:#111;
+    border:2px solid var(--border);
+    position:relative;
+    transition:background .15s,box-shadow .15s;
+  }
+  .led-preview::after {
+    content:'';
+    position:absolute;inset:0;border-radius:50%;
+    background:radial-gradient(circle at 35% 35%, rgba(255,255,255,.35), transparent 65%);
+    pointer-events:none;
+  }
+
+  /* ─── PAGE TABS ─── */
+  .page-tabs {
+    display:grid;grid-template-columns:1fr 1fr;
+    gap:8px;margin-bottom:20px;
+  }
+  .tab {
+    padding:10px;border-radius:6px;
+    border:1px solid var(--border);
+    background:var(--panel);
+    font-family:'Share Tech Mono',monospace;
+    font-size:12px;letter-spacing:2px;
+    color:var(--muted);text-align:center;
+    cursor:pointer;transition:all .2s;
+  }
+  .tab.active {
+    border-color:var(--page-color, #00d4ff);
+    color:var(--page-color, #00d4ff);
+    background:color-mix(in srgb,var(--page-color,#00d4ff) 8%,transparent);
+    box-shadow:0 0 12px color-mix(in srgb,var(--page-color,#00d4ff) 30%,transparent);
+  }
+
+  /* ─── CARD ─── */
+  .card {
+    background:var(--panel);
+    border:1px solid var(--border);
+    border-radius:10px;
+    padding:20px;
+    margin-bottom:14px;
+  }
+  .card-title {
+    font-size:9px;letter-spacing:3px;text-transform:uppercase;
+    color:var(--muted);font-family:'Share Tech Mono',monospace;
+    margin-bottom:14px;
+  }
+
+  /* ─── MODE GRID ─── */
+  .mode-grid { display:grid;grid-template-columns:repeat(4,1fr);gap:8px; }
+  .mode-btn {
+    display:flex;flex-direction:column;align-items:center;gap:6px;
+    padding:10px 4px;border-radius:8px;
+    border:1px solid var(--border);background:var(--dim);
+    cursor:pointer;transition:all .2s;
+  }
+  .mode-btn:hover { border-color:var(--muted); }
+  .mode-btn.active {
+    border-color:var(--mc,#00d4ff);
+    background:color-mix(in srgb,var(--mc,#00d4ff) 12%,transparent);
+    box-shadow:0 0 10px color-mix(in srgb,var(--mc,#00d4ff) 25%,transparent);
+  }
+  .mode-swatch {
+    width:24px;height:24px;border-radius:50%;
+    border:2px solid transparent;
+    flex-shrink:0;
+  }
+  .mode-label { font-size:9px;letter-spacing:.5px;color:var(--muted);text-align:center;line-height:1.3; }
+  .mode-btn.active .mode-label { color:#fff; }
+
+  /* ─── SLIDERS ─── */
+  .slider-row { margin-bottom:14px; }
+  .slider-row:last-child { margin-bottom:0; }
+  .slider-head { display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px; }
+  .slider-name { font-size:11px;color:var(--text); }
+  .slider-val {
+    font-family:'Share Tech Mono',monospace;
+    font-size:13px;color:#fff;
+    min-width:36px;text-align:right;
+  }
+  input[type=range] {
+    -webkit-appearance:none;appearance:none;
+    width:100%;height:4px;border-radius:2px;
+    background:var(--dim);outline:none;cursor:pointer;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance:none;
+    width:16px;height:16px;border-radius:50%;
+    background:#fff;
+    box-shadow:0 0 6px rgba(255,255,255,.4);
+    cursor:pointer;transition:transform .1s;
+  }
+  input[type=range]:active::-webkit-slider-thumb { transform:scale(1.3); }
+  input[type=range].speed-slider { background:linear-gradient(90deg,#1a2840,#004466); }
+  input[type=range].bright-slider { background:linear-gradient(90deg,#111,#fff); }
+
+  /* ─── COLOR PICKER (Flash) ─── */
+  .rgb-sliders .slider-row input[type=range]::-webkit-slider-thumb { background:#fff; }
+  #sliderR { --thumb:#ff4444; }
+  #sliderG { --thumb:#44ff88; }
+  #sliderB { --thumb:#4488ff; }
+
+  /* track colors */
+  #sliderR { background:linear-gradient(90deg,#1a0000,#ff0000); }
+  #sliderG { background:linear-gradient(90deg,#001a00,#00ff00); }
+  #sliderB { background:linear-gradient(90deg,#00001a,#0000ff); }
+  #sliderR::-webkit-slider-thumb { background:#ff4444;box-shadow:0 0 6px #ff4444; }
+  #sliderG::-webkit-slider-thumb { background:#44ff88;box-shadow:0 0 6px #44ff88; }
+  #sliderB::-webkit-slider-thumb { background:#4488ff;box-shadow:0 0 6px #4488ff; }
+
+  /* ─── FLASH SWATCH ─── */
+  .flash-preview {
+    width:100%;height:36px;border-radius:6px;
+    margin-top:14px;
+    border:1px solid var(--border);
+    transition:background .1s;
+  }
+
+  /* ─── SEND BUTTON ─── */
+  .send-btn {
+    width:100%;padding:14px;
+    border-radius:8px;
+    border:1px solid var(--page-color,#00d4ff);
+    background:color-mix(in srgb,var(--page-color,#00d4ff) 12%,transparent);
+    color:var(--page-color,#00d4ff);
+    font-family:'Exo 2',sans-serif;
+    font-weight:700;font-size:14px;letter-spacing:2px;text-transform:uppercase;
+    cursor:pointer;
+    box-shadow:0 0 16px color-mix(in srgb,var(--page-color,#00d4ff) 20%,transparent);
+    transition:all .2s;margin-top:4px;
+  }
+  .send-btn:hover {
+    background:color-mix(in srgb,var(--page-color,#00d4ff) 22%,transparent);
+    box-shadow:0 0 28px color-mix(in srgb,var(--page-color,#00d4ff) 40%,transparent);
+    transform:translateY(-1px);
+  }
+  .send-btn:active { transform:translateY(0); }
+
+  /* ─── COMMAND PREVIEW ─── */
+  .cmd-preview {
+    background:#040810;
+    border:1px solid var(--border);
+    border-radius:6px;
+    padding:14px 16px;
+    font-family:'Share Tech Mono',monospace;
+    font-size:11px;line-height:1.9;
+    color:#5a8a9a;
+    margin-top:14px;
+    overflow-x:auto;white-space:pre;
+  }
+  .cmd-line { display:block; }
+  .kw  { color:#00d4ff; }
+  .val { color:#a3ff47; }
+  .pg  { color:#ff6090; }
+
+  /* ─── LOG ─── */
+  .log {
+    background:#040810;
+    border:1px solid var(--border);
+    border-radius:6px;
+    padding:12px 14px;
+    font-family:'Share Tech Mono',monospace;
+    font-size:11px;line-height:1.8;
+    color:#4a7a8a;
+    max-height:120px;overflow-y:auto;
+    margin-top:0;
+  }
+  .log-line { display:block; }
+  .log-ok  { color:#00ffaa; }
+  .log-err { color:#ff4466; }
+  .log-tx  { color:#00d4ff; }
+
+  /* ─── ANIMATIONS ─── */
+  @keyframes rbow  { 0%{filter:hue-rotate(0deg)}100%{filter:hue-rotate(360deg)} }
+  @keyframes mgpulse { 0%,100%{opacity:1}50%{opacity:.2} }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="ble-status">
+      <div class="ble-dot" id="bleDot"></div>
+      <span id="bleLabel">BLE Disconnected</span>
+    </div>
+    <h1>RGB LED Controller</h1>
+    <div class="sub">MIDI-Controller · BLE Config</div>
+  </header>
+
+  <!-- LED PREVIEW -->
+  <div class="led-preview" id="ledPreview"></div>
+
+  <!-- PAGE TABS -->
+  <div class="page-tabs">
+    <div class="tab active" id="tab0" onclick="setPage(0)">PAGE 1</div>
+    <div class="tab"        id="tab1" onclick="setPage(1)">PAGE 2</div>
+  </div>
+
+  <!-- MODE -->
+  <div class="card">
+    <div class="card-title">Mode Warna</div>
+    <div class="mode-grid" id="modeGrid"></div>
+  </div>
+
+  <!-- SPEED + BRIGHTNESS -->
+  <div class="card">
+    <div class="card-title">Animasi</div>
+    <div class="slider-row">
+      <div class="slider-head">
+        <span class="slider-name">Speed</span>
+        <span class="slider-val" id="speedVal">4</span>
+      </div>
+      <input type="range" class="speed-slider" id="speedSlider" min="1" max="20" value="4" oninput="onSpeedChange(this.value)"/>
+    </div>
+    <div class="slider-row">
+      <div class="slider-head">
+        <span class="slider-name">Brightness</span>
+        <span class="slider-val" id="brightVal">255</span>
+      </div>
+      <input type="range" class="bright-slider" id="brightSlider" min="0" max="255" value="255" oninput="onBrightChange(this.value)"/>
+    </div>
+  </div>
+
+  <!-- FLASH COLOR -->
+  <div class="card rgb-sliders">
+    <div class="card-title">Flash Color (Ganti Page)</div>
+    <div class="slider-row">
+      <div class="slider-head"><span class="slider-name">Red</span><span class="slider-val" id="rVal">255</span></div>
+      <input type="range" id="sliderR" min="0" max="255" value="255" oninput="onFlashChange()"/>
+    </div>
+    <div class="slider-row">
+      <div class="slider-head"><span class="slider-name">Green</span><span class="slider-val" id="gVal">255</span></div>
+      <input type="range" id="sliderG" min="0" max="255" value="255" oninput="onFlashChange()"/>
+    </div>
+    <div class="slider-row">
+      <div class="slider-head"><span class="slider-name">Blue</span><span class="slider-val" id="bVal">255</span></div>
+      <input type="range" id="sliderB" min="0" max="255" value="255" oninput="onFlashChange()"/>
+    </div>
+    <div class="slider-row" style="margin-top:14px">
+      <div class="slider-head"><span class="slider-name">Flash Duration</span><span class="slider-val" id="ftVal">400ms</span></div>
+      <input type="range" id="flashTimeSlider" min="50" max="2000" step="50" value="400" oninput="onFlashTimeChange(this.value)"/>
+    </div>
+    <div class="flash-preview" id="flashPreview"></div>
+  </div>
+
+  <!-- COMMAND PREVIEW -->
+  <div class="card">
+    <div class="card-title">
+      Last Command Sent
+      <span id="autoSendBadge" style="margin-left:8px;font-size:9px;padding:2px 8px;border-radius:3px;background:#00ffaa18;color:#00ffaa;border:1px solid #00ffaa33;display:none;">AUTO-SEND ON</span>
+    </div>
+    <div class="cmd-preview" id="cmdPreview"></div>
+  </div>
+
+  <!-- LOG -->
+  <div class="card" style="margin-top:0">
+    <div class="card-title">Log</div>
+    <div class="log" id="log">
+      <span class="log-line" style="color:#2a4a5a">— Belum terhubung. Klik "Connect BLE" di bawah. —</span>
+    </div>
+  </div>
+
+  <!-- BLE CONNECT -->
+  <button class="send-btn" style="margin-top:14px" onclick="connectBLE()" id="bleBtn">⚡ Connect BLE</button>
+
+</div>
+
+<script>
+// ── State ──
+const MODES = [
+  { id:0, name:'Rainbow',        colors:['#ff4444','#44ff88','#4488ff'], anim:'rainbow' },
+  { id:1, name:'Magenta\nPulse', colors:['#ff00aa','#550033'],           anim:'mgpulse' },
+  { id:2, name:'Cyan\nPulse',    colors:['#00ffee','#004444'],           anim:'mgpulse' },
+  { id:3, name:'Yellow\nPulse',  colors:['#ffee00','#444400'],           anim:'mgpulse' },
+  { id:4, name:'Solid\nRed',     colors:['#ff2222'],                     anim:'solid'  },
+  { id:5, name:'Solid\nBlue',    colors:['#0044ff'],                     anim:'solid'  },
+  { id:6, name:'Solid\nGreen',   colors:['#00ff66'],                     anim:'solid'  },
+];
+
+const PAGE_COLORS = ['#00d4ff', '#ff6090'];
+
+const state = [
+  { mode:0, speed:4, brightness:255, flashR:255, flashG:255, flashB:255, flashTime:400 },
+  { mode:1, speed:4, brightness:255, flashR:0,   flashG:255, flashB:255, flashTime:400 },
+];
+
+let currentPage = 0;
+let bleChar = null;
+let previewInterval = null;
+
+// ── Build Mode Grid ──
+function buildModeGrid() {
+  const grid = document.getElementById('modeGrid');
+  grid.innerHTML = '';
+  MODES.forEach(m => {
+    const btn = document.createElement('div');
+    btn.className = 'mode-btn' + (state[currentPage].mode === m.id ? ' active' : '');
+    btn.id = 'mode_' + m.id;
+
+    // swatch: multi-color conic or single
+    let swatchStyle = '';
+    if (m.colors.length >= 3) {
+      swatchStyle = `background:conic-gradient(${m.colors.join(',')});`;
+    } else if (m.colors.length === 2) {
+      swatchStyle = `background:linear-gradient(135deg,${m.colors[0]},${m.colors[1]});box-shadow:0 0 8px ${m.colors[0]};`;
+    } else {
+      swatchStyle = `background:${m.colors[0]};box-shadow:0 0 8px ${m.colors[0]};`;
+    }
+
+    btn.innerHTML = `
+      <div class="mode-swatch" style="${swatchStyle}"></div>
+      <div class="mode-label">${m.name}</div>`;
+    btn.onclick = () => selectMode(m.id);
+    grid.appendChild(btn);
+  });
+}
+
+function selectMode(id) {
+  state[currentPage].mode = id;
+  buildModeGrid();
+  updatePreview();
+  scheduleSend(`P${currentPage+1}MODE:${id}`);
+}
+
+// ── Page switch ──
+function setPage(p) {
+  currentPage = p;
+  const pc = PAGE_COLORS[p];
+  document.documentElement.style.setProperty('--page-color', pc);
+  document.querySelectorAll('.tab').forEach((t,i)=>{
+    t.classList.toggle('active', i===p);
+    t.style.setProperty('--page-color', PAGE_COLORS[i]);
+  });
+
+  // restore state
+  const s = state[p];
+  document.getElementById('speedSlider').value = s.speed;
+  document.getElementById('speedVal').textContent = s.speed;
+  document.getElementById('brightSlider').value = s.brightness;
+  document.getElementById('brightVal').textContent = s.brightness;
+  document.getElementById('sliderR').value = s.flashR;
+  document.getElementById('rVal').textContent = s.flashR;
+  document.getElementById('sliderG').value = s.flashG;
+  document.getElementById('gVal').textContent = s.flashG;
+  document.getElementById('sliderB').value = s.flashB;
+  document.getElementById('bVal').textContent = s.flashB;
+  document.getElementById('flashTimeSlider').value = s.flashTime;
+  document.getElementById('ftVal').textContent = s.flashTime + 'ms';
+
+  buildModeGrid();
+  updatePreview();
+  updateFlashPreview();
+  updateCmdPreview();
+}
+
+// ── Slider handlers ──
+function onSpeedChange(v) {
+  state[currentPage].speed = parseInt(v);
+  document.getElementById('speedVal').textContent = v;
+  scheduleSend(`P${currentPage+1}SPEED:${v}`);
+}
+function onBrightChange(v) {
+  state[currentPage].brightness = parseInt(v);
+  document.getElementById('brightVal').textContent = v;
+  updatePreview();
+  scheduleSend(`P${currentPage+1}BRIGHT:${v}`);
+}
+function onFlashChange() {
+  const r = parseInt(document.getElementById('sliderR').value);
+  const g = parseInt(document.getElementById('sliderG').value);
+  const b = parseInt(document.getElementById('sliderB').value);
+  document.getElementById('rVal').textContent = r;
+  document.getElementById('gVal').textContent = g;
+  document.getElementById('bVal').textContent = b;
+  state[currentPage].flashR = r;
+  state[currentPage].flashG = g;
+  state[currentPage].flashB = b;
+  updateFlashPreview();
+  scheduleSend(`P${currentPage+1}FLASHCOLOR:${r},${g},${b}`);
+}
+function onFlashTimeChange(v) {
+  state[currentPage].flashTime = parseInt(v);
+  document.getElementById('ftVal').textContent = v + 'ms';
+  scheduleSend(`P${currentPage+1}FLASHTIME:${v}`);
+}
+
+// ── LED preview ──
+let previewHue = 0;
+let previewPulse = 0;
+let previewPDir = true;
+
+function startPreview() {
+  if (previewInterval) clearInterval(previewInterval);
+  previewInterval = setInterval(() => {
+    const s = state[currentPage];
+    const preview = document.getElementById('ledPreview');
+    let r=0,g=0,b=0;
+    const spd = s.speed;
+
+    switch(s.mode) {
+      case 0:
+        previewHue = (previewHue + spd) % 360;
+        const [hr,hg,hb] = hslToRgb(previewHue/360, 1, .5);
+        r=hr;g=hg;b=hb; break;
+      case 1:
+        previewPulse = nextPulse(previewPulse, spd);
+        r=255;g=0;b=previewPulse; break;
+      case 2:
+        previewPulse = nextPulse(previewPulse, spd);
+        r=0;g=255;b=previewPulse; break;
+      case 3:
+        previewPulse = nextPulse(previewPulse, spd);
+        r=255;g=previewPulse;b=0; break;
+      case 4: r=255;g=0;b=0; break;
+      case 5: r=0;g=0;b=255; break;
+      case 6: r=0;g=255;b=0; break;
+    }
+    const br = s.brightness / 255;
+    r = Math.round(r * br);
+    g = Math.round(g * br);
+    b = Math.round(b * br);
+    preview.style.background = `rgb(${r},${g},${b})`;
+    preview.style.boxShadow  = `0 0 40px rgba(${r},${g},${b},0.6), 0 0 80px rgba(${r},${g},${b},0.2)`;
+  }, 30);
+}
+
+let _pulseDir = true;
+function nextPulse(val, spd) {
+  if (_pulseDir) { val += spd; if(val>=255){val=255;_pulseDir=false;} }
+  else           { val -= spd; if(val<=0) {val=0;  _pulseDir=true; } }
+  return val;
+}
+
+function hslToRgb(h,s,l){
+  let r,g,b;
+  if(s===0){r=g=b=l;}
+  else{
+    const q=l<.5?l*(1+s):l+s-l*s,p=2*l-q;
+    r=hue2rgb(p,q,h+1/3);g=hue2rgb(p,q,h);b=hue2rgb(p,q,h-1/3);
+  }
+  return [Math.round(r*255),Math.round(g*255),Math.round(b*255)];
+}
+function hue2rgb(p,q,t){
+  if(t<0)t+=1;if(t>1)t-=1;
+  if(t<1/6)return p+(q-p)*6*t;
+  if(t<1/2)return q;
+  if(t<2/3)return p+(q-p)*(2/3-t)*6;
+  return p;
+}
+
+function updatePreview() {
+  // reset pulse on mode change
+  previewPulse = 0; _pulseDir = true;
+}
+
+function updateFlashPreview() {
+  const s = state[currentPage];
+  const fp = document.getElementById('flashPreview');
+  fp.style.background = `rgb(${s.flashR},${s.flashG},${s.flashB})`;
+  fp.style.boxShadow  = `0 0 16px rgba(${s.flashR},${s.flashG},${s.flashB},.4)`;
+}
+
+// ── Command preview ──
+function updateCmdPreview(lastCmd) {
+  const p = currentPage;
+  const s = state[p];
+  const px = `P${p+1}`;
+  const lines = [
+    `<span class="pg">${px}</span><span class="kw">MODE</span>:<span class="val">${s.mode}</span>`,
+    `<span class="pg">${px}</span><span class="kw">SPEED</span>:<span class="val">${s.speed}</span>`,
+    `<span class="pg">${px}</span><span class="kw">BRIGHT</span>:<span class="val">${s.brightness}</span>`,
+    `<span class="pg">${px}</span><span class="kw">FLASHCOLOR</span>:<span class="val">${s.flashR},${s.flashG},${s.flashB}</span>`,
+    `<span class="pg">${px}</span><span class="kw">FLASHTIME</span>:<span class="val">${s.flashTime}</span>`,
+  ];
+  // highlight the line that just changed
+  const highlighted = lines.map(l => {
+    if (lastCmd && l.replace(/<[^>]+>/g,'').replace(/\s/g,'').startsWith(lastCmd.split(':')[0].replace(/\s/g,''))) {
+      return `<span class="cmd-line" style="background:#00d4ff18;border-radius:3px;display:block;">${l}</span>`;
+    }
+    return `<span class="cmd-line">${l}</span>`;
+  });
+  document.getElementById('cmdPreview').innerHTML = highlighted.join('\n');
+}
+
+// ── Auto-send debounce ──
+// Tiap command punya timer sendiri supaya slider bisa gerak bebas
+// tanpa spam — hanya kirim 250ms setelah berhenti.
+const sendTimers = {};
+const enc = new TextEncoder();
+let isSending = false;
+const sendQueue = [];
+
+function scheduleSend(cmd) {
+  // update preview setiap kali
+  updateCmdPreview(cmd);
+
+  const key = cmd.split(':')[0]; // group by command type e.g. "P1SPEED"
+  clearTimeout(sendTimers[key]);
+  sendTimers[key] = setTimeout(() => {
+    enqueueSend(cmd);
+  }, 250);
+}
+
+function enqueueSend(cmd) {
+  sendQueue.push(cmd);
+  processQueue();
+}
+
+async function processQueue() {
+  if (isSending) return;
+  isSending = true;
+  while (sendQueue.length > 0) {
+    const cmd = sendQueue.shift();
+    await doSend(cmd);
+    await new Promise(r => setTimeout(r, 80));
+  }
+  isSending = false;
+}
+
+async function doSend(cmd) {
+  if (!bleChar) {
+    // simulasi jika belum konek
+    addLog('TX', `[SIM] ${cmd}`);
+    return;
+  }
+  try {
+    await bleChar.writeValue(enc.encode(cmd + '\n'));
+    addLog('TX', cmd);
+  } catch(err) {
+    addLog('ERR', 'Write error: ' + err.message);
+  }
+}
+
+// ── BLE ──
+const SERVICE_UUID = '12345678-1234-1234-1234-123456789abc';
+const CHAR_RX_UUID = '12345678-1234-1234-1234-123456789abd';
+const CHAR_TX_UUID = '12345678-1234-1234-1234-123456789abe';
+
+async function connectBLE() {
+  if (!navigator.bluetooth) {
+    addLog('ERR', 'Web Bluetooth tidak didukung browser ini (gunakan Chrome/Edge).');
+    return;
+  }
+  try {
+    addLog('TX', 'Scanning BLE...');
+    const device = await navigator.bluetooth.requestDevice({
+      filters: [{ name: 'MIDI-Controller' }],
+      optionalServices: [SERVICE_UUID]
+    });
+    addLog('TX', `Connecting ke ${device.name}...`);
+    const server  = await device.gatt.connect();
+    const service = await server.getPrimaryService(SERVICE_UUID);
+    bleChar        = await service.getCharacteristic(CHAR_RX_UUID);
+
+    // Subscribe TX notify
+    try {
+      const txChar = await service.getCharacteristic(CHAR_TX_UUID);
+      await txChar.startNotifications();
+      txChar.addEventListener('characteristicvaluechanged', e => {
+        const dec = new TextDecoder();
+        addLog('OK', dec.decode(e.target.value).trim());
+      });
+    } catch(_) {}
+
+    document.getElementById('bleDot').classList.add('on');
+    document.getElementById('bleLabel').textContent = `Connected: ${device.name}`;
+    document.getElementById('bleBtn').textContent = '✓ Connected';
+    document.getElementById('autoSendBadge').style.display = 'inline';
+    addLog('OK', `Terhubung! Setiap perubahan langsung dikirim.`);
+
+    device.addEventListener('gattserverdisconnected', () => {
+      bleChar = null;
+      document.getElementById('bleDot').classList.remove('on');
+      document.getElementById('bleLabel').textContent = 'BLE Disconnected';
+      document.getElementById('bleBtn').textContent = '⚡ Connect BLE';
+      document.getElementById('autoSendBadge').style.display = 'none';
+      addLog('ERR', 'Terputus dari perangkat.');
+    });
+  } catch(err) {
+    addLog('ERR', 'BLE Error: ' + err.message);
+  }
+}
+
+function addLog(type, msg) {
+  const log = document.getElementById('log');
+  const line = document.createElement('span');
+  line.className = `log-line log-${type.toLowerCase()}`;
+  const ts = new Date().toLocaleTimeString('id',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  line.textContent = `[${ts}] ${msg}`;
+  log.appendChild(line);
+  log.appendChild(document.createTextNode('\n'));
+  log.scrollTop = log.scrollHeight;
+}
+
+// ── Init ──
+document.documentElement.style.setProperty('--page-color', PAGE_COLORS[0]);
+document.getElementById('tab0').style.setProperty('--page-color', PAGE_COLORS[0]);
+document.getElementById('tab1').style.setProperty('--page-color', PAGE_COLORS[1]);
+buildModeGrid();
+updateFlashPreview();
+updateCmdPreview();
+startPreview();
+</script>
+</body>
+</html>
